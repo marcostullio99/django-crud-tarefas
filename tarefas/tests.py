@@ -39,6 +39,50 @@ class TaskListViewTest(TestCase):
         self.assertEqual(len(response.context["tasks"]), 6)
 
 
+class TaskCrudViewTest(TestCase):
+    def test_criar_salva_dados_e_redireciona_para_lista(self):
+        response = self.client.post(
+            reverse("tarefas:criar"),
+            {"titulo": "  Organizar pauta  ", "descricao": "  Reunir tópicos  "},
+        )
+
+        self.assertRedirects(response, reverse("tarefas:lista"))
+        task = Task.objects.get()
+        self.assertEqual(task.titulo, "Organizar pauta")
+        self.assertEqual(task.descricao, "Reunir tópicos")
+        self.assertFalse(task.concluida)
+
+    def test_criar_rejeita_titulo_curto_sem_salvar(self):
+        response = self.client.post(reverse("tarefas:criar"), {"titulo": "  AB  "})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("titulo", response.context["form"].errors)
+        self.assertFalse(Task.objects.exists())
+
+    def test_detalhe_exibe_titulo_e_descricao_da_tarefa(self):
+        task = Task.objects.create(titulo="Planejar reunião", descricao="Reservar uma sala")
+
+        response = self.client.get(reverse("tarefas:detalhe", args=[task.pk]))
+
+        self.assertContains(response, task.titulo)
+        self.assertContains(response, task.descricao)
+
+    def test_editar_atualiza_o_registro_existente(self):
+        task = Task.objects.create(titulo="Organizar pauta")
+
+        response = self.client.post(
+            reverse("tarefas:editar", args=[task.pk]),
+            {"titulo": "Publicar pauta", "descricao": "Avisar a equipe", "concluida": "on"},
+        )
+
+        self.assertRedirects(response, reverse("tarefas:lista"))
+        task.refresh_from_db()
+        self.assertEqual(task.titulo, "Publicar pauta")
+        self.assertEqual(task.descricao, "Avisar a equipe")
+        self.assertTrue(task.concluida)
+        self.assertEqual(Task.objects.count(), 1)
+
+
 class TaskActionViewTest(TestCase):
     def test_toggle_status_redireciona_para_next_url_valida(self):
         task = Task.objects.create(titulo="Atualizar status")
