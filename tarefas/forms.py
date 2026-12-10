@@ -5,6 +5,8 @@ from .models import Task
 
 
 class TaskForm(forms.ModelForm):
+    TITULO_MAX_LENGTH = 100
+
     class Meta:
         model = Task
         fields = ["titulo", "descricao", "concluida"]
@@ -29,8 +31,19 @@ class TaskForm(forms.ModelForm):
 
     def clean_titulo(self):
         titulo = self.cleaned_data["titulo"].strip()
+
+        if not titulo:
+            raise ValidationError("O titulo nao pode ficar vazio ou conter apenas espacos.")
+
         if len(titulo) < 3:
             raise ValidationError("O titulo deve ter pelo menos 3 caracteres.")
+
+        if len(titulo) > self.TITULO_MAX_LENGTH:
+            raise ValidationError(
+                f"O titulo deve ter no maximo {self.TITULO_MAX_LENGTH} caracteres "
+                f"(tem {len(titulo)})."
+            )
+
         return titulo
 
     def clean_descricao(self):
