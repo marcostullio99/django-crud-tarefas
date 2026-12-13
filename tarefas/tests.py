@@ -1,16 +1,19 @@
+import importlib
+import os
+from unittest import mock
 from urllib.parse import quote
 
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Task
+from config import settings as settings_module
 
+from .models import Task
 
 class TaskModelTest(TestCase):
     def test_str_retorna_titulo(self):
         task = Task(titulo="Estudar Django")
         self.assertEqual(str(task), "Estudar Django")
-
 
 class TaskListViewTest(TestCase):
     def test_lista_filtrada_mantem_metricas_globais_e_resultados_filtrados(self):
@@ -37,7 +40,6 @@ class TaskListViewTest(TestCase):
         self.assertTrue(response.context["is_paginated"])
         self.assertEqual(response.context["page_obj"].paginator.num_pages, 2)
         self.assertEqual(len(response.context["tasks"]), 6)
-
 
 class TaskActionViewTest(TestCase):
     def test_toggle_status_redireciona_para_next_url_valida(self):
@@ -97,3 +99,35 @@ class TaskActionViewTest(TestCase):
 
         self.assertRedirects(response, next_url)
         self.assertFalse(Task.objects.filter(pk=task.pk).exists())
+
+class SettingsEnvironmentTest(TestCase):
+    ''' Confere que DEBUG e ALLOWED_HOSTS sao calculados a partir de
+    variaveis de ambiente em config/settings.py, com valores seguros por
+    padrao quando essas variaveis nao estao definidas.
+    '''
+
+    def _reload_settings(self):
+        importlib.reload(settings_module)
+        self.addCleanup(importlib.reload, settings_module)
+
+    def test_debug_padrao_e_false_sem_variavel_de_ambiente(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("DEBUG", None)
+            self._reload_settings()
+            self.assertFalse(settings_module.DEBUG)
+
+    def test_debug_e_true_quando_variavel_de_ambiente_e_true(self):
+        with mock.patch.dict(os.environ, {"DEBUG": "True"}):
+            self._reload_settings()
+            self.assertTrue(settings_module.DEBUG)
+
+    def test_allowed_hosts_padrao_e_vazio_sem_variavel_de_ambiente(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ALLOWED_HOSTS", None)
+            self._reload_settings()
+            self.assertEqual(settings_module.ALLOWED_HOSTS, [])
+
+    def test_allowed_hosts_e_lista_separada_por_virgula_e_sem_espacos(self):
+        with mock.patch.dict(os.environ, {"ALLOWED_HOSTS": "a.com, b.com ,c.com"}):
+            self._reload_settings()
+            self.assertEqual(settings_module.ALLOWED_HOSTS, ["a.com", "b.com", "c.com"])
