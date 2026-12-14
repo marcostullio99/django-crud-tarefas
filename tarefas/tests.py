@@ -3,17 +3,48 @@ import os
 from unittest import mock
 from urllib.parse import quote
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from config import settings as settings_module
 
+from .forms import TaskForm
 from .models import Task
 
 class TaskModelTest(TestCase):
     def test_str_retorna_titulo(self):
         task = Task(titulo="Estudar Django")
         self.assertEqual(str(task), "Estudar Django")
+
+class TaskFormTest(SimpleTestCase):
+    ''' Confere a validacao de titulo em TaskForm.clean_titulo: titulo vazio
+    ou so com espacos deve invalidar o formulario, e um titulo valido com
+    espacos nas pontas deve ser aceito e normalizado (strip).
+    '''
+
+    def test_titulo_vazio_invalida_o_formulario(self):
+        form = TaskForm(data={"titulo": "", "descricao": "", "concluida": False})
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("titulo", form.errors)
+
+    def test_titulo_somente_espacos_invalida_o_formulario(self):
+        form = TaskForm(data={"titulo": "   ", "descricao": "", "concluida": False})
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("titulo", form.errors)
+
+    def test_titulo_curto_demais_invalida_o_formulario(self):
+        form = TaskForm(data={"titulo": "ab", "descricao": "", "concluida": False})
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("titulo", form.errors)
+
+    def test_titulo_valido_com_espacos_nas_pontas_e_aceito_e_normalizado(self):
+        form = TaskForm(data={"titulo": "  Revisar PR  ", "descricao": "", "concluida": False})
+
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data["titulo"], "Revisar PR")
 
 class TaskListViewTest(TestCase):
     def test_lista_filtrada_mantem_metricas_globais_e_resultados_filtrados(self):
