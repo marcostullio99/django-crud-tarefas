@@ -46,6 +46,41 @@ class TaskFormTest(SimpleTestCase):
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data["titulo"], "Revisar PR")
 
+
+class TaskEditTitleValidationTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.task = Task.objects.create(
+            titulo="Revisar proposta",
+            descricao="Texto original",
+            concluida=True,
+        )
+
+    def test_editar_aceita_titulo_de_100_caracteres_apos_aparar_espacos(self):
+        titulo = "a" * 100
+        response = self.client.post(
+            reverse("tarefas:editar", args=[self.task.pk]),
+            {"titulo": f"  {titulo}  ", "concluida": "on"},
+        )
+
+        self.assertRedirects(response, reverse("tarefas:lista"))
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.titulo, titulo)
+
+    def test_editar_rejeita_titulo_de_101_caracteres_sem_alterar_a_tarefa(self):
+        response = self.client.post(
+            reverse("tarefas:editar", args=[self.task.pk]),
+            {"titulo": "a" * 101, "descricao": "Texto alterado"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("titulo", response.context["form"].errors)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.titulo, "Revisar proposta")
+        self.assertEqual(self.task.descricao, "Texto original")
+        self.assertTrue(self.task.concluida)
+
+
 class TaskListViewTest(TestCase):
     def test_lista_filtrada_mantem_metricas_globais_e_resultados_filtrados(self):
         Task.objects.create(titulo="Planejar sprint", concluida=False)
