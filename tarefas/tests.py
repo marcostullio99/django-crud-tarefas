@@ -1,7 +1,8 @@
 import importlib
 import os
+from html import unescape
 from unittest import mock
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -60,6 +61,32 @@ class TaskListViewTest(TestCase):
         self.assertEqual(response.context["total_pending"], 2)
         self.assertEqual(response.context["result_count"], 2)
         self.assertEqual(response.context["paginator"].count, 2)
+
+    def test_paginacao_preserva_a_busca_e_o_filtro_de_status(self):
+        query = "Café & revisão"
+        titles = [f"{query} {number}" for number in range(7)]
+        Task.objects.bulk_create([Task(titulo=title) for title in titles])
+        Task.objects.create(titulo=f"{query} concluída", concluida=True)
+        Task.objects.create(titulo="Outra tarefa pendente")
+
+        list_url = reverse("tarefas:lista")
+        filters = {"q": query, "status": "pendentes"}
+        next_page = f"?page=2&{urlencode(filters)}"
+        previous_page = f"?page=1&{urlencode(filters)}"
+
+        first = self.client.get(list_url, filters)
+
+        self.assertEqual(first.status_code, 200)
+        self.assertIn(f'href="{next_page}"', unescape(first.content.decode(first.charset)))
+
+        second = self.client.get(f"{list_url}{next_page}")
+
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.context["page_obj"].number, 2)
+        self.assertEqual(second.context["result_count"], 7)
+        self.assertEqual(len(second.context["tasks"]), 1)
+        self.assertIn(second.context["tasks"][0].titulo, titles)
+        self.assertIn(f'href="{previous_page}"', unescape(second.content.decode(second.charset)))
 
     def test_lista_e_paginada_em_seis_itens(self):
         for index in range(7):
